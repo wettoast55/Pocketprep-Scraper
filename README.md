@@ -2,16 +2,14 @@
 
 Web extension to scrape PocketPrep questions and saves them offline in a similar exam-styled format. Collect Pocket Prep questions and practice them locally in Edge or Chrome. The extension opens in the browser sidebar: setup, preview, progress and collection share one interface. A fresh installation contains no exams or test data.
 
+<img width="1848" height="933" alt="exam-screen" src="https://github.com/user-attachments/assets/83c55abc-1dff-457b-8784-df9dc70839ec" />
+
 ## Known issues / to-do
 
 Original project checklist retained for review; items are not marked complete automatically.
 
-- [ ] Improve detection of exam title, number, version and date; avoid retyping after closing the collector and remove the old CCNA / 650 defaults.
 - [ ] Make collection controls movable or minimizable so they do not cover Submit at the end of a quiz.
-- [ ] Improve “Open exam library” or show saved exams and question counts without opening a new page.
 - [ ] Add exam removal and star / unstar controls.
-- [ ] Clear the old CySA exam and show an import note when the library is empty.
-
 
 ## Download, install and update
 
@@ -22,9 +20,7 @@ Original project checklist retained for review; items are not marked complete au
 5. Click **Load unpacked** and select the extracted extension folder. Pin **Exam Study Library** from your browser's Extensions menu if desired.
 6. To update: export a library backup first, replace the files in the same installed folder, then click **Reload** on the extension card. Refresh Pocket Prep and reopen the extension. Keep the folder location unchanged to preserve its browser storage.
 
-![Illustrated download and installation steps](docs/images/install.svg)
-
-The diagram is an installation guide, not a screenshot. Official instructions: [Edge](https://learn.microsoft.com/en-us/microsoft-edge/extensions/getting-started/extension-sideloading) and [Chrome](https://developer.chrome.com/docs/extensions/get-started/tutorial/hello-world). The sidebar uses the browsers' [Side Panel support](https://learn.microsoft.com/en-us/microsoft-edge/extensions/developer-guide/sidebar).
+<img width="1478" height="919" alt="extension-screen" src="https://github.com/user-attachments/assets/22da084c-6bb7-44b8-92be-1305e6943e13" />
 
 ## Two starting choices
 
@@ -32,8 +28,6 @@ The diagram is an installation guide, not a screenshot. Official instructions: [
 | ------------------ | ------------------------------------------------------------------ |
 | **My saved exams** | Opens the library for practice, bank imports, exports and backups. |
 | **Start scraping** | Opens setup and collection controls in this same sidebar.          |
-
-![Illustrated home and collection controls](docs/images/collection.svg)
 
 ## Collect questions
 
@@ -48,6 +42,10 @@ The collector resumes unfinished quizzes, selects all subjects, chooses **New Qu
 **Preview capture** displays the current reviewed question and explanation without saving it. Pause before previewing. It does not submit an answer by itself. There are no separate Save question, Collect from here, Stop or Hide controls, and no floating page widget.
 
 The sidebar remains open when focus changes. Typed settings survive closing/reopening it in the same browser session. Closing the sidebar does not stop collection; closing the source tab or browser does. The computer is kept awake while a live collection is running, and that request is released after pause/completion. This does not prevent browser tab throttling or make the window always on top. After a browser restart, reopen Pocket Prep and begin again; saved questions and practice progress remain available.
+
+| Collection View | Saved Library |
+|----------|---------|
+| <img width="368" height="856" alt="collection view" src="https://github.com/user-attachments/assets/aa8bd229-1478-490f-9ea0-76b0cc6457a8" /> | <img width="1475" height="839" alt="saved-exam-view" src="https://github.com/user-attachments/assets/98c39643-61ba-4cd2-9924-1d682c423f0e" /> |
 
 ## Library and practice controls
 
