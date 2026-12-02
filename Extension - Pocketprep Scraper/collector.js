@@ -2,8 +2,18 @@
 // No cookies, tokens, hidden application state or undocumented endpoints are read.
 (() => {
   "use strict";
-  if (globalThis.__examCollector) return;
+  // Skip only if a live copy is already running. After the extension is
+  // reloaded, the old copy is disconnected, so this newer one takes over.
+  const alive = () => {
+    try {
+      return Boolean(chrome.runtime?.id);
+    } catch {
+      return false;
+    }
+  };
+  if (globalThis.__examCollectorAlive?.()) return;
   globalThis.__examCollector = true;
+  globalThis.__examCollectorAlive = alive;
   let exam,
     config = {},
     running = false,
@@ -52,6 +62,10 @@
     }
   };
   function pulse() {
+    if (!alive()) {
+      clearInterval(pulseTimer);
+      return;
+    }
     if (!exam) return;
     chrome.runtime
       .sendMessage({
@@ -66,7 +80,7 @@
     lastStatus = message;
     pulse();
   }
-  setInterval(pulse, 15000);
+  const pulseTimer = setInterval(pulse, 15000);
   function answerElements() {
     return [...document.querySelectorAll("[aria-label]")].filter(
       (el) =>
@@ -409,13 +423,20 @@
     const bySubject = Boolean(settings.bySubject || settings.retag);
     pulse();
     try {
+      // A quiz already open was not built from a single subject.
+      if (smart && bySubject && location.pathname === "/quiz")
+        throw new Error(
+          "A quiz is already open. Finish or quit it in Pocket Prep and start from the Study page, so each quiz is built from one subject.",
+        );
       const visited = new Set();
       let batchStartCount = null;
       while (!stop) {
         if (smart && location.pathname !== "/quiz") {
           // A quiz resumed by the builder was not built by subject.
           currentSubject = "";
-          await ExamSmartFlow.navigateToBuilder(() => stop, status);
+          await ExamSmartFlow.navigateToBuilder(() => stop, status, {
+            noResume: bySubject,
+          });
           if (location.pathname !== "/quiz") {
             if (!settings.allowHistory)
               throw new Error(

@@ -268,7 +268,7 @@ globalThis.ExamSmartFlow = {
       }
     }
   },
-  async navigateToBuilder(stopped, report) {
+  async navigateToBuilder(stopped, report, options = {}) {
     if (location.pathname === "/build-your-own-quiz") return;
     // The results page offers a study/home/close control. Do not quit an active question.
     if (location.pathname !== "/study") {
@@ -315,6 +315,11 @@ globalThis.ExamSmartFlow = {
       "quiz builder",
     );
     const resume = this.find(/^Yes,? Resume/i);
+    // A quiz started earlier mixes subjects, so it can't be tagged.
+    if (resume && options.noResume)
+      throw new Error(
+        "Pocket Prep has an unfinished quiz. Finish or quit it in Pocket Prep, then start again so each quiz is built from one subject.",
+      );
     if (resume) {
       this.click(resume);
       await this.wait(
