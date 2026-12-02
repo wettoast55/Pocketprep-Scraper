@@ -19,6 +19,7 @@
           backup.
         </p>
         <button id="scrape">Start scraping</button>
+        <p id="home-target" class="target" hidden></p>
         <p class="hint">
           Collect questions, answers and explanations from your signed-in Pocket
           Prep exam. Keep Pocket Prep open while collection runs.
@@ -27,6 +28,12 @@
       <section id="collector" hidden>
         <h2>Question collection</h2>
         <p id="collecting-exam" hidden></p>
+        <div id="target-banner" class="target" hidden>
+          <p id="target-text"></p>
+          <button id="target-clear" class="secondary">
+            Stop adding to this exam
+          </button>
+        </div>
         <div id="collection-setup">
           <p class="hint">
             Enter the full exam total. Collection repeats Build Your Own using
@@ -67,6 +74,8 @@
       </section>
       <p id="status" role="status" aria-live="polite"></p>
     </main>
+    <script src="question-identity.js"></script>
+    <script src="store.js"></script>
     <script src="page-metadata.js"></script>
     <script src="popup.js"></script>
   </body>

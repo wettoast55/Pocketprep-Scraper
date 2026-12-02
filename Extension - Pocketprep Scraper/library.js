@@ -9,7 +9,44 @@ function download(value, name) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
+function downloadText(text, name, type) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+// The scraping sidebar reads this and adds new captures to the chosen exam.
+const TARGET_KEY = "collector-target";
+let target = null;
+async function setTarget(exam) {
+  if (exam) {
+    target = {
+      id: exam.id,
+      name: exam.name,
+      version: exam.version || "",
+      versionDate: exam.versionDate || "",
+      expectedCount: exam.expectedCount,
+    };
+    await chrome.storage.local.set({ [TARGET_KEY]: target });
+    document.querySelector("#target-message").textContent =
+      "New questions will be added to " +
+      exam.name +
+      " (" +
+      exam.questions.length +
+      " / " +
+      exam.expectedCount +
+      " saved). Go to Pocket Prep, open the extension and choose Start scraping. The exam details are filled in for you.";
+  } else {
+    target = null;
+    await chrome.storage.local.remove(TARGET_KEY);
+    document.querySelector("#target-message").textContent =
+      "Scraping will no longer add to a saved exam. Enter exam details in the sidebar instead.";
+  }
+  await show();
+}
 async function show() {
+  target = (await chrome.storage.local.get(TARGET_KEY))[TARGET_KEY] || null;
   const exams = [];
   for (const stored of await ExamStore.all()) {
     const exam = QuestionIdentity.deduplicate(stored);
@@ -55,11 +92,36 @@ async function show() {
       card.append(detail);
     }
     if (exam.questions) {
+      const page = document.createElement("button");
+      page.className = "secondary";
+      page.textContent = "Export as study page";
+      page.title =
+        "Readable page with every question, answer and explanation. Opens in any browser.";
+      page.onclick = () =>
+        downloadText(StudyPage.build(exam), exam.id + ".html", "text/html");
       const b = document.createElement("button");
       b.className = "secondary";
       b.textContent = "Export question bank";
+      b.title = "JSON file for importing into Exam Study Library elsewhere.";
       b.onclick = () => download(exam, exam.id + ".json");
-      card.append(b);
+      card.append(page, b);
+    }
+    // Pocket Prep collection only writes to exams whose id starts with "pp-".
+    if (/^pp-[a-z0-9-]{1,70}$/.test(exam.id)) {
+      const add = document.createElement("button");
+      const isTarget = target?.id === exam.id;
+      add.textContent = isTarget ? "✓ Adding to this exam" : "Add to exam";
+      add.title =
+        "Scrape more questions from Pocket Prep into this exam instead of starting a new one.";
+      add.onclick = () => setTarget(exam);
+      card.append(add);
+      if (isTarget) {
+        const stop = document.createElement("button");
+        stop.className = "secondary";
+        stop.textContent = "Stop adding";
+        stop.onclick = () => setTarget(null);
+        card.append(stop);
+      }
     }
     list.append(card);
   }

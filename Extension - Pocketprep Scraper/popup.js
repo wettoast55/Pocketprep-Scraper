@@ -90,6 +90,44 @@ async function refreshSession() {
   if (session?.status) status(session.status);
   render();
 }
+// "Add to exam" in the library stores a target exam. While one is set, new
+// captures go into that exact saved exam, so its name and version are locked.
+const TARGET_KEY = "collector-target";
+const LOCKED = ["name", "version", "versionDate"];
+let target = null;
+async function applyTarget() {
+  target = (await chrome.storage.local.get(TARGET_KEY))[TARGET_KEY] || null;
+  for (const key of LOCKED) element(fields[key]).readOnly = Boolean(target);
+  element("target-banner").hidden = !target;
+  element("home-target").hidden = !target;
+  if (!target) return;
+  for (const key of LOCKED) element(fields[key]).value = target[key] || "";
+  if (!edited.has("expectedCount"))
+    element(fields.expectedCount).value = target.expectedCount;
+  let saved = 0;
+  try {
+    saved = (await ExamStore.get(target.id))?.questions.length || 0;
+  } catch {}
+  const line =
+    "Adding to saved exam: " +
+    target.name +
+    (target.version ? " · Version " + target.version : "") +
+    " (" +
+    saved +
+    " / " +
+    target.expectedCount +
+    " saved).";
+  element("target-text").textContent =
+    line + " New questions are added; ones you already have are skipped.";
+  element("home-target").textContent =
+    line + " Choose Start scraping to continue it.";
+}
+element("target-clear").onclick = () =>
+  action(async () => {
+    if (running) throw new Error("Pause collection before changing exams.");
+    await chrome.storage.local.remove(TARGET_KEY);
+    status("No longer adding to a saved exam. Enter the exam details below.");
+  });
 const ready = (async () => {
   const saved = (await chrome.storage.session.get(draftKey))[draftKey];
   if (saved) {
@@ -98,13 +136,14 @@ const ready = (async () => {
     if (!edited.has("allowHistory"))
       element("allow-history").checked = Boolean(saved.allowHistory);
   }
+  await applyTarget();
   try {
     await sourceTab();
     const [{ result: metadata }] = await chrome.scripting.executeScript({
       target: { tabId },
       func: readExamMetadata,
     });
-    if (!saved)
+    if (!saved && !target)
       for (const [key, id] of Object.entries(fields))
         if (!edited.has(key)) element(id).value = metadata?.[key] || "";
     await saveDraft();
@@ -130,23 +169,37 @@ async function configure() {
     throw new Error(
       "Enter an exam name and full bank total between 1 and 20,000.",
     );
-  const id =
-    "pp-" +
-    [name, version]
-      .filter(Boolean)
-      .join("-")
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-|-$/g, "")
-      .slice(0, 70);
+  // With a target, write into that exact exam rather than deriving an id from
+  // the typed name, so a small spelling change can't start a separate bank.
+  const id = target
+    ? target.id
+    : "pp-" +
+      [name, version]
+        .filter(Boolean)
+        .join("-")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "")
+        .slice(0, 70);
   if (id === "pp-") throw new Error("Use letters or numbers in the exam name.");
+  if (target) {
+    const saved = (await ExamStore.get(id))?.questions.length || 0;
+    if (expectedCount < saved)
+      throw new Error(
+        "Expected questions can't be less than the " +
+          saved +
+          " already saved in " +
+          target.name +
+          ".",
+      );
+  }
   await send("sessionStart", {
     exam: {
       id,
-      name,
+      name: target ? target.name : name,
       expectedCount,
-      version,
-      versionDate: draft.versionDate.trim(),
+      version: target ? target.version : version,
+      versionDate: target ? target.versionDate : draft.versionDate.trim(),
     },
     allowHistory: draft.allowHistory,
     keepAwake: true,
@@ -195,6 +248,12 @@ element("preview-button").onclick = () =>
 // Storage events synchronize the button instantly, including pause/error/completion.
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === "session" && changes["collector-session:" + tabId])
-    refreshSession().catch((error) => status(error.message));
+    refreshSession()
+      .then(() => target && applyTarget())
+      .catch((error) => status(error.message));
+  if (area === "local" && changes[TARGET_KEY])
+    applyTarget()
+      .then(saveDraft)
+      .catch((error) => status(error.message));
 });
 render();
