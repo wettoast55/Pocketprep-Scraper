@@ -97,3 +97,37 @@ a:focus-visible {
   font-weight: 600;
   color: #183958;
 }
+#lock-dialog {
+  max-width: 420px;
+  border: 1px solid #ced7e0;
+  border-radius: 8px;
+  padding: 20px 22px;
+}
+#lock-dialog::backdrop {
+  background: rgba(10, 30, 50, 0.45);
+}
+#lock-dialog h2 {
+  margin-top: 0;
+}
+#lock-dialog label {
+  display: block;
+  margin: 10px 0;
+  font-weight: 600;
+}
+#lock-dialog input {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  padding: 8px;
+  font: inherit;
+  box-sizing: border-box;
+}
+#lock-error {
+  color: #c62828;
+  min-height: 1.3em;
+}
+.dialog-buttons {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}

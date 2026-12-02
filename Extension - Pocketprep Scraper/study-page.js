@@ -206,20 +206,12 @@ globalThis.StudyPage = {
     "r.addEventListener('change',function(){d.forEach(function(x){x.open=r.checked;});});" +
     "addEventListener('beforeprint',function(){d.forEach(function(x){x.open=true;});});" +
     "missBtn();setMode('all',all);})();",
-  build(exam) {
+  // Title and page content (everything inside <body> except the script).
+  parts(exam) {
     const title =
       exam.name + (exam.version ? " · Version " + exam.version : "");
     const questions = [...exam.questions].sort((a, b) => a.id - b.id);
-    return (
-      '<!doctype html><html lang="en"><head><meta charset="utf-8">' +
-      '<meta name="viewport" content="width=device-width,initial-scale=1">' +
-      "<title>" +
-      this.esc(title) +
-      "</title><style>" +
-      this.css +
-      '</style></head><body data-exam="' +
-      this.esc(exam.id) +
-      '">' +
+    const body =
       '<input type="checkbox" id="reveal">' +
       "<header><h1>" +
       this.esc(title) +
@@ -241,9 +233,103 @@ globalThis.StudyPage = {
       '<p id="modeinfo" hidden></p>' +
       "<main>" +
       questions.map((q, i) => this.question(q, i + 1)).join("") +
-      "</main><script>" +
-      this.script +
+      "</main>";
+    return { title, body };
+  },
+  page(title, examId, css, body, script) {
+    return (
+      '<!doctype html><html lang="en"><head><meta charset="utf-8">' +
+      '<meta name="viewport" content="width=device-width,initial-scale=1">' +
+      "<title>" +
+      this.esc(title) +
+      "</title><style>" +
+      css +
+      '</style></head><body data-exam="' +
+      this.esc(examId) +
+      '">' +
+      body +
+      "<script>" +
+      script +
       "</script></body></html>"
     );
+  },
+  build(exam) {
+    const { title, body } = this.parts(exam);
+    return this.page(title, exam.id, this.css, body, this.script);
+  },
+  // Password-locked version. The page content (questions, answers,
+  // explanations, images) is encrypted with AES-256-GCM using a key derived
+  // from the password (PBKDF2-SHA-256). Without the password the file holds
+  // only ciphertext; nothing readable is left in it.
+  ITERATIONS: 600000,
+  base64(bytes) {
+    let out = "";
+    for (let i = 0; i < bytes.length; i += 0x8000)
+      out += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(out);
+  },
+  async buildLocked(exam, password) {
+    if (password.length < 8)
+      throw new Error("Use a password of at least 8 characters.");
+    const { body } = this.parts(exam);
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const base = await crypto.subtle.importKey(
+      "raw",
+      new TextEncoder().encode(password),
+      "PBKDF2",
+      false,
+      ["deriveKey"],
+    );
+    const key = await crypto.subtle.deriveKey(
+      { name: "PBKDF2", salt, iterations: this.ITERATIONS, hash: "SHA-256" },
+      base,
+      { name: "AES-GCM", length: 256 },
+      false,
+      ["encrypt"],
+    );
+    const cipher = new Uint8Array(
+      await crypto.subtle.encrypt(
+        { name: "AES-GCM", iv },
+        key,
+        new TextEncoder().encode(body),
+      ),
+    );
+    const data = JSON.stringify({
+      s: this.base64(salt),
+      i: this.base64(iv),
+      n: this.ITERATIONS,
+      c: this.base64(cipher),
+      a: this.script,
+    }).replace(/</g, "\\u003c");
+    const lockCss =
+      this.css +
+      "#lock{max-width:380px;margin:12vh auto;background:#fff;border:1px solid #ced7e0;border-top:4px solid #25659a;border-radius:8px;padding:24px}" +
+      "#lock h1{font-size:20px;margin:0 0 6px}#lock p{margin:0 0 14px;color:#506273}" +
+      "#lock input{width:100%;font:inherit;padding:9px 10px;border:1.5px solid #ced7e0;border-radius:6px;margin-bottom:12px}" +
+      "#lock button{width:100%;font:inherit;font-weight:700;padding:9px;border:0;border-radius:6px;background:#205985;color:#fff;cursor:pointer}" +
+      "#lock-msg{color:#c62828;min-height:1.4em;margin:10px 0 0!important}";
+    const lockBody =
+      '<form id="lock"><h1>Locked study page</h1><p>Enter your password to open it.</p>' +
+      '<input id="pw" type="password" autocomplete="current-password" aria-label="Password" autofocus>' +
+      '<button type="submit">Unlock</button><p id="lock-msg" role="alert"></p></form>';
+    const unlock =
+      "(function(){var D=" +
+      data +
+      ";" +
+      "function bin(b){var s=atob(b),u=new Uint8Array(s.length);for(var i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u;}" +
+      "var f=document.getElementById('lock'),m=document.getElementById('lock-msg');" +
+      "if(!window.crypto||!crypto.subtle){m.textContent='This browser cannot unlock the page. Open it in Chrome, Edge or Firefox.';return;}" +
+      "f.addEventListener('submit',function(e){e.preventDefault();" +
+      "var pw=document.getElementById('pw').value;m.textContent='Unlocking…';" +
+      "crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey'])" +
+      ".then(function(k){return crypto.subtle.deriveKey({name:'PBKDF2',salt:bin(D.s),iterations:D.n,hash:'SHA-256'},k,{name:'AES-GCM',length:256},false,['decrypt']);})" +
+      ".then(function(k){return crypto.subtle.decrypt({name:'AES-GCM',iv:bin(D.i)},k,bin(D.c));})" +
+      ".then(function(p){document.body.innerHTML=new TextDecoder().decode(p);" +
+      "var s=document.createElement('script');s.textContent=D.a;document.body.appendChild(s);" +
+      "document.title=document.querySelector('header h1').textContent;})" +
+      ".catch(function(){m.textContent='Wrong password.';document.getElementById('pw').select();});" +
+      "});})();";
+    return this.page("Locked study page", exam.id, lockCss, lockBody, unlock);
   },
 };

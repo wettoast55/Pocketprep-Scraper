@@ -54,6 +54,29 @@
         <p id="backup-message" role="status"></p>
       </section>
     </main>
+    <dialog id="lock-dialog">
+      <form id="lock-form" method="dialog">
+        <h2>Export locked study page</h2>
+        <p>
+          The questions, answers and explanations are encrypted. The page asks
+          for this password every time it opens. There is no way to recover a
+          forgotten password; just export a new page.
+        </p>
+        <label
+          >Password
+          <input id="lock-pw" type="password" autocomplete="new-password" minlength="8" required
+        /></label>
+        <label
+          >Confirm password
+          <input id="lock-pw2" type="password" autocomplete="new-password" minlength="8" required
+        /></label>
+        <p id="lock-error" role="alert"></p>
+        <div class="dialog-buttons">
+          <button type="button" id="lock-cancel" class="secondary">Cancel</button>
+          <button type="submit" id="lock-go">Export locked page</button>
+        </div>
+      </form>
+    </dialog>
     <script src="question-identity.js"></script>
     <script src="store.js"></script>
 

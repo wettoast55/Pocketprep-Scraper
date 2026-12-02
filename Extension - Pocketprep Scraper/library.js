@@ -9,6 +9,38 @@ function download(value, name) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
+// Password dialog for "Export locked study page".
+const lockDialog = document.querySelector("#lock-dialog");
+let lockExam = null;
+function askLock(exam) {
+  lockExam = exam;
+  document.querySelector("#lock-form").reset();
+  document.querySelector("#lock-error").textContent = "";
+  lockDialog.showModal();
+}
+document.querySelector("#lock-cancel").onclick = () => lockDialog.close();
+document.querySelector("#lock-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const pw = document.querySelector("#lock-pw").value;
+  const error = document.querySelector("#lock-error");
+  if (pw !== document.querySelector("#lock-pw2").value) {
+    error.textContent = "The passwords don't match.";
+    return;
+  }
+  const go = document.querySelector("#lock-go");
+  go.disabled = true;
+  error.textContent = "Encrypting…";
+  try {
+    const html = await StudyPage.buildLocked(lockExam, pw);
+    downloadText(html, lockExam.id + "-locked.html", "text/html");
+    lockDialog.close();
+  } catch (err) {
+    error.textContent = err.message;
+  } finally {
+    go.disabled = false;
+    document.querySelector("#lock-form").reset();
+  }
+});
 function downloadText(text, name, type) {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([text], { type }));
@@ -99,6 +131,13 @@ async function show() {
         "Readable page with every question, answer and explanation. Opens in any browser.";
       page.onclick = () =>
         downloadText(StudyPage.build(exam), exam.id + ".html", "text/html");
+      const locked = document.createElement("button");
+      locked.className = "secondary";
+      locked.textContent = "Export locked study page";
+      locked.title =
+        "Same study page, encrypted and opened with a password you choose.";
+      locked.onclick = () => askLock(exam);
+      card.append(locked);
       const b = document.createElement("button");
       b.className = "secondary";
       b.textContent = "Export question bank";
