@@ -1,7 +1,8 @@
 "use strict";
 // Builds a single, self-contained HTML page for studying a bank outside the
 // extension. Choices are clickable: a pick is graded at once (green/correct,
-// red/incorrect), the right answer is highlighted and the explanation opens.
+// red/incorrect) and the right answer is highlighted; the explanation stays
+// hidden until "Show answer & explanation" is clicked.
 // Works offline in any browser and prints with every answer shown.
 globalThis.StudyPage = {
   esc(value) {
@@ -143,7 +144,6 @@ globalThis.StudyPage = {
     "});" +
     "q.classList.add('done',ok?'right':'wrong');" +
     "q.querySelector('.verdict').textContent=ok?'✓ Correct':'✗ Incorrect';" +
-    "q.querySelector('details').open=true;" +
     "done++;if(ok)right++;show();}" +
     "document.querySelectorAll('.q[data-answer]').forEach(function(q){" +
     "var need=q.getAttribute('data-answer').split(',').length,picked=[];" +
@@ -162,7 +162,7 @@ globalThis.StudyPage = {
     "if(q._reset)q._reset();q.querySelector('details').open=false;" +
     "q.querySelectorAll('.choice').forEach(function(b){b.classList.remove('picked','is-right','is-wrong','is-missed');b.querySelector('.tag').textContent='';});});" +
     "right=0;done=0;r.checked=false;show();scrollTo(0,0);});" +
-    "r.addEventListener('change',function(){d.forEach(function(x){x.open=r.checked||x.closest('.q').classList.contains('done');});});" +
+    "r.addEventListener('change',function(){d.forEach(function(x){x.open=r.checked;});});" +
     "addEventListener('beforeprint',function(){d.forEach(function(x){x.open=true;});});" +
     "show();})();",
   build(exam) {
