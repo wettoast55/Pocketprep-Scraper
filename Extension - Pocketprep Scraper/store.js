@@ -71,6 +71,13 @@ globalThis.ExamStore = {
               " in the imported file.",
           );
         remap[q.id] = match.id;
+        // Fill in a subject the existing copy is missing.
+        if (q.subject && !match.subject) {
+          const i = questions.indexOf(match);
+          const tagged = { ...match, subject: q.subject };
+          questions[i] = tagged;
+          byKey.set(QuestionIdentity.key(tagged), tagged);
+        }
         duplicates++;
         continue;
       }
@@ -181,6 +188,10 @@ globalThis.ExamStore = {
         explanation,
         optionExplanations,
         images,
+        // Optional Pocket Prep subject (e.g. "Security Operations").
+        ...(typeof q.subject === "string" && q.subject.trim()
+          ? { subject: q.subject.trim().slice(0, 200) }
+          : {}),
       };
     });
     if (

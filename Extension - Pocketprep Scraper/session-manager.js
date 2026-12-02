@@ -99,6 +99,8 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
         exam: message.exam,
         keepAwake: message.keepAwake !== false,
         allowHistory: Boolean(message.allowHistory),
+        bySubject: message.bySubject !== false,
+        retag: Boolean(message.retag),
         smart: false,
         running: false,
         status: "Collector ready.",

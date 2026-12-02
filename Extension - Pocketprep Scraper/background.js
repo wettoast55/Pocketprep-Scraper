@@ -26,8 +26,10 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     const old = stored ? QuestionIdentity.deduplicate(stored) : null;
     if (old && old.questions.length !== stored.questions.length)
       await ExamStore.put(old);
+    const tagged = (bank) =>
+      bank ? bank.questions.filter((q) => q.subject).length : 0;
     if (message.type === "collectorStatus")
-      return { count: old?.questions.length || 0 };
+      return { count: old?.questions.length || 0, tagged: tagged(old) };
     const serial = message.serial;
     if (typeof serial !== "string" || !serial || serial.length > 500)
       throw new Error("Question identity unavailable.");
@@ -52,11 +54,24 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
         throw new Error(
           "The source gives conflicting answers for an existing question. Review it before continuing.",
         );
-      await ExamStore.put({
+      // A repeat visit with a known subject tags a question saved without one.
+      const tag = Boolean(incoming.subject && !duplicate.subject);
+      const next = {
         ...old,
+        questions: tag
+          ? old.questions.map((q) =>
+              q === duplicate ? { ...q, subject: incoming.subject } : q,
+            )
+          : old.questions,
         serials: { ...serials, [serial]: duplicate.id },
-      });
-      return { count: old.questions.length, duplicate: true };
+      };
+      await ExamStore.put(next);
+      return {
+        count: old.questions.length,
+        duplicate: true,
+        newlyTagged: tag,
+        tagged: tagged(next),
+      };
     }
     const questions = [...(old?.questions || []), checked.questions[0]];
     if (questions.length > meta.expectedCount)
@@ -70,7 +85,10 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
       duplicateIds: old?.duplicateIds || {},
       source: "Pocket Prep signed-in question pages",
     });
-    return { count: questions.length };
+    return {
+      count: questions.length,
+      tagged: questions.filter((q) => q.subject).length,
+    };
   };
   const task = writes.then(job);
   writes = task.catch(() => {});

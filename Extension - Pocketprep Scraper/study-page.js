@@ -66,11 +66,14 @@ globalThis.StudyPage = {
       q.id +
       '"' +
       (isOrder ? "" : ' data-answer="' + this.esc(q.answer.join(",")) + '"') +
+      (q.subject ? ' data-subject="' + this.esc(q.subject) + '"' : "") +
       '><h2>Question <span class="num">' +
       number +
       "</span>" +
       (isOrder ? " <small>(put in order)</small>" : "") +
-      '<span class="verdict"></span></h2>' +
+      '<span class="verdict"></span>' +
+      (q.subject ? '<span class="subject">' + this.esc(q.subject) + "</span>" : "") +
+      "</h2>" +
       '<div class="stem">' +
       this.text(q.stem) +
       "</div>" +
@@ -117,6 +120,9 @@ globalThis.StudyPage = {
     "#stats th{font-size:13px;color:#506273}" +
     "#clear-stats{margin-top:14px;background:#fff;border:1px solid #9fb3c6;border-radius:4px;padding:5px 12px;font:inherit;cursor:pointer}" +
     "#stats .empty{text-align:center}" +
+    ".subject{margin-left:auto;font-size:12px;letter-spacing:0;text-transform:none;color:#205985;background:#e6f1f7;padding:2px 10px;border-radius:12px}" +
+    ".subj td:nth-child(2){color:#506273}.subj .bar-cell{width:36%}" +
+    ".meter{height:12px;background:#edf1f5;border:1px solid #ced7e0;border-radius:2px;overflow:hidden}.meter i{display:block;height:100%}" +
     "#score{font-weight:700;background:rgba(255,255,255,.14);padding:4px 10px;border-radius:4px}" +
     "main{max-width:900px;margin:24px auto;padding:0 16px}" +
     ".q{background:#fff;border:1px solid #ced7e0;border-top:4px solid #25659a;border-radius:8px;padding:20px 24px;margin:0 0 18px;break-inside:avoid;scroll-margin-top:130px}" +
@@ -204,6 +210,7 @@ globalThis.StudyPage = {
     "if(mode==='missed'&&ok&&at>=0){missed.splice(at,1);save();missBtn();}" +
     "done++;if(ok)right++;" +
     "if(mode==='quick'){if(stats.seen.indexOf(q.id)<0)stats.seen.push(q.id);" +
+    "var sb=q.getAttribute('data-subject')||'',S=stats.subj=stats.subj||{},t=S[sb]=S[sb]||{c:0,a:0};t.a++;if(ok)t.c++;" +
     "var n=visible().filter(function(x){return x.hasAttribute('data-answer');}).length;" +
     "if(done===n&&!recorded){recorded=true;stats.rounds.push({t:Date.now(),r:right,n:n});}saveStats();}" +
     "show();}" +
@@ -243,6 +250,10 @@ globalThis.StudyPage = {
     "'<text x=\"100\" y=\"96\" text-anchor=\"middle\" font-size=\"38\" font-weight=\"700\" fill=\"#172b40\">'+pct+'%</text></svg>'+" +
     "'<div class=\"big\"><b>'+R.length+'</b><span>Quick 10s finished</span></div></div>';" +
     "h+='<div class=\"tiles\">'+[['Last 5 rounds',recent+'%'],['Best round',best+'%'],['Questions covered',stats.seen.length+' / '+gradable.length],['Missed to review',missed.length]].map(function(t){return '<div class=\"card tile\"><b>'+t[1]+'</b><span>'+t[0]+'</span></div>';}).join('')+'</div>';" +
+    "var S=stats.subj||{},names=Object.keys(S);" +
+    "if(names.length){h+='<div class=\"card\"><h2>Subject scores</h2><table class=\"subj\"><thead><tr><th>Subject</th><th>Correct / Answered</th><th>Score</th><th></th></tr></thead><tbody>'+" +
+    "names.map(function(k){var t=S[k];return {k:k,t:t,p:Math.round(100*t.c/t.a)};}).sort(function(x,y){return x.p-y.p;}).map(function(o){" +
+    "return '<tr><td>'+(o.k?o.k.replace(/[&<>]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c];}):'<i>No subject recorded</i>')+'</td><td>'+o.t.c+' / '+o.t.a+'</td><td><b style=\"color:'+pctColor(o.p)+'\">'+o.p+'%</b></td><td class=\"bar-cell\"><div class=\"meter\"><i style=\"width:'+o.p+'%;background:'+pctColor(o.p)+'\"></i></div></td></tr>';}).join('')+'</tbody></table></div>';}" +
     "var tr=R.slice(-20);h+='<div class=\"card\"><h2>Recent rounds</h2><div class=\"trend\">'+tr.map(function(x,i){var p=Math.round(100*x.r/x.n);return '<div class=\"col\" title=\"Round '+(R.length-tr.length+i+1)+': '+x.r+' / '+x.n+'\"><i style=\"height:'+Math.max(p,3)+'%;background:'+pctColor(p)+'\"></i><span>'+p+'</span></div>';}).join('')+'</div></div>';" +
     "h+='<div class=\"card\"><h2>History</h2><table><thead><tr><th>#</th><th>Date</th><th>Score</th><th></th></tr></thead><tbody>'+R.map(function(x,i){var p=Math.round(100*x.r/x.n),d=new Date(x.t);return '<tr><td>'+(i+1)+'</td><td>'+d.toLocaleDateString()+' '+d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})+'</td><td>'+x.r+' / '+x.n+'</td><td><b style=\"color:'+pctColor(p)+'\">'+p+'%</b></td></tr>';}).reverse().join('')+'</tbody></table>'+" +
     "'<button type=\"button\" id=\"clear-stats\">Reset stats</button></div>';" +
@@ -250,7 +261,7 @@ globalThis.StudyPage = {
     "document.getElementById('m-stats').addEventListener('click',function(){setMode('stats',[]);});" +
     "document.getElementById('stats').addEventListener('click',function(e){" +
     "if(e.target.id!=='clear-stats'||!confirm('Erase all Quick 10 history? Your missed questions list is kept.'))return;" +
-    "stats={rounds:[],seen:[]};saveStats();renderStats();});" +
+    "stats={rounds:[],seen:[],subj:{}};saveStats();renderStats();});" +
     "missBtn();setMode('all',all);})();",
   // Title and page content (everything inside <body> except the script).
   parts(exam) {

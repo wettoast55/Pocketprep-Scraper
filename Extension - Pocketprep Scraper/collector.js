@@ -10,7 +10,12 @@
     stop = false,
     smartMode = false,
     lastStatus = "",
-    settings = {};
+    settings = {},
+    // Subject-by-subject collection: the builder's subject names, the ones
+    // still to visit, and the subject of the batch being collected now.
+    subjectNames = null,
+    subjectQueue = null,
+    currentSubject = "";
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const visible = (el) =>
     el &&
@@ -361,6 +366,7 @@
           ),
           (byte) => byte.toString(16).padStart(2, "0"),
         ).join("");
+    if (currentSubject) question = { ...question, subject: currentSubject };
     const result = await chrome.runtime.sendMessage({
       type: "saveQuestion",
       exam,
@@ -373,8 +379,15 @@
         " / " +
         exam.expectedCount +
         " distinct questions saved" +
-        (result.duplicate ? " (already collected)" : "") +
-        ".",
+        (result.newlyTagged
+          ? " (subject added)"
+          : result.duplicate
+            ? " (already collected)"
+            : "") +
+        ". " +
+        (result.tagged || 0) +
+        " have a subject." +
+        (currentSubject ? " Subject: " + currentSubject + "." : ""),
     );
     return result;
   }
@@ -389,12 +402,19 @@
     running = true;
     stop = false;
     smartMode = smart;
+    subjectNames = subjectQueue = null;
+    currentSubject = "";
+    // "answered" re-runs already answered questions to add missing subjects.
+    const pool = settings.retag ? "answered" : "new";
+    const bySubject = Boolean(settings.bySubject || settings.retag);
     pulse();
     try {
       const visited = new Set();
       let batchStartCount = null;
       while (!stop) {
         if (smart && location.pathname !== "/quiz") {
+          // A quiz resumed by the builder was not built by subject.
+          currentSubject = "";
           await ExamSmartFlow.navigateToBuilder(() => stop, status);
           if (location.pathname !== "/quiz") {
             if (!settings.allowHistory)
@@ -406,15 +426,42 @@
               exam,
             });
             if (current.error) throw new Error(current.error);
-            const built = await ExamSmartFlow.build(() => stop, status);
+            let built = { exhausted: true };
+            if (bySubject) {
+              if (!subjectQueue) {
+                subjectNames = await ExamSmartFlow.subjects(() => stop);
+                subjectQueue = [...subjectNames];
+              }
+              // New questions: stay on a subject until it has none left.
+              // Answered (tagging) pass: one full batch per subject.
+              while (subjectQueue.length && !stop) {
+                currentSubject = subjectQueue[0];
+                built = await ExamSmartFlow.build(() => stop, status, {
+                  subject: currentSubject,
+                  names: subjectNames,
+                  pool,
+                });
+                if (!built.exhausted) {
+                  if (pool === "answered") subjectQueue.shift();
+                  break;
+                }
+                subjectQueue.shift();
+              }
+              if (built.exhausted) currentSubject = "";
+            } else built = await ExamSmartFlow.build(() => stop, status, { pool });
+            if (stop) break;
             if (built.exhausted) {
               status(
-                "No new questions remain. " +
+                (pool === "answered"
+                  ? "Subject tagging pass finished. "
+                  : "No new questions remain. ") +
                   current.count +
                   " / " +
                   exam.expectedCount +
-                  " saved." +
-                  (current.count < exam.expectedCount
+                  " saved, " +
+                  (current.tagged || 0) +
+                  " with a subject." +
+                  (pool === "new" && current.count < exam.expectedCount
                     ? " Previously seen questions may still need collection from Review."
                     : ""),
               );
@@ -437,12 +484,16 @@
         const result = await saveOne();
         if (!all || stop) break;
         if (smart && ExamSmartFlow.find(/^Submit Quiz$/i)) {
-          if (batchStartCount !== null && result.count === batchStartCount)
+          if (
+            pool === "new" &&
+            batchStartCount !== null &&
+            result.count === batchStartCount
+          )
             throw new Error(
               "The last batch added no new captures. Collection paused.",
             );
           await ExamSmartFlow.finish(() => stop, status);
-          if (result.count >= exam.expectedCount) {
+          if (pool === "new" && result.count >= exam.expectedCount) {
             status(
               "Collection complete. " +
                 result.count +
@@ -452,7 +503,7 @@
           }
           continue;
         }
-        if (result.count >= exam.expectedCount) {
+        if (pool === "new" && result.count >= exam.expectedCount) {
           status(
             "Collection complete. " +
               result.count +

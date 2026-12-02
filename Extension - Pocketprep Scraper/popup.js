@@ -39,7 +39,7 @@ function render() {
     : "Begin question collection";
   element("toggle").disabled = busy;
   element("preview-button").disabled = busy || running;
-  for (const id of [...Object.values(fields), "allow-history"])
+  for (const id of [...Object.values(fields), "allow-history", "by-subject", "retag"])
     element(id).disabled = busy || running;
 }
 function readDraft() {
@@ -48,6 +48,8 @@ function readDraft() {
       Object.entries(fields).map(([key, id]) => [key, element(id).value]),
     ),
     allowHistory: element("allow-history").checked,
+    bySubject: element("by-subject").checked,
+    retag: element("retag").checked,
   };
 }
 function saveDraft() {
@@ -67,6 +69,14 @@ element("allow-history").addEventListener("change", () => {
   edited.add("allowHistory");
   saveDraft();
 });
+for (const [id, key] of [
+  ["by-subject", "bySubject"],
+  ["retag", "retag"],
+])
+  element(id).addEventListener("change", () => {
+    edited.add(key);
+    saveDraft();
+  });
 async function send(type, details = {}) {
   const result = await chrome.runtime.sendMessage({ type, tabId, ...details });
   if (result?.error) throw new Error(result.error);
@@ -135,6 +145,9 @@ const ready = (async () => {
       if (!edited.has(key)) element(id).value = saved[key] || "";
     if (!edited.has("allowHistory"))
       element("allow-history").checked = Boolean(saved.allowHistory);
+    if (!edited.has("bySubject"))
+      element("by-subject").checked = saved.bySubject !== false;
+    if (!edited.has("retag")) element("retag").checked = Boolean(saved.retag);
   }
   await applyTarget();
   try {
@@ -202,6 +215,8 @@ async function configure() {
       versionDate: target ? target.versionDate : draft.versionDate.trim(),
     },
     allowHistory: draft.allowHistory,
+    bySubject: draft.bySubject,
+    retag: draft.retag,
     keepAwake: true,
   });
 }

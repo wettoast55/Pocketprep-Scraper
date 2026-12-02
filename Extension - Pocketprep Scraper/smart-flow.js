@@ -83,18 +83,76 @@ globalThis.ExamSmartFlow = {
       "confirmation of quiz setting " + pattern,
     );
   },
-  async build(stopped, report) {
-    report("Smart Collect: configuring Build Your Own for new questions only.");
-    await this.toggle(/^All Subjects$/i, true, stopped);
+  exact(text) {
+    return new RegExp(
+      "^" + text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$",
+      "i",
+    );
+  },
+  // The builder lists each subject as a checkbox under "All Subjects". Read
+  // their names from the smallest container holding that header checkbox and
+  // its subjects, expanding the list first if it is collapsed.
+  async subjects(stopped) {
+    const selector = 'input[type="checkbox"],[role="checkbox"]';
+    const header = await this.wait(
+      () => this.find(/^All Subjects$/i, selector),
+      stopped,
+      "the All Subjects list",
+    );
+    let box = header.parentElement;
+    while (box && box.querySelectorAll(selector).length < 2)
+      box = box.parentElement;
+    if (!box) throw new Error("Could not find the builder's subject list.");
+    const read = () =>
+      [...box.querySelectorAll(selector)]
+        .filter((el) => el !== header && this.visible(el))
+        .map((el) =>
+          (
+            this.name(el) ||
+            el.closest('li,[role="row"],label,div')?.innerText ||
+            ""
+          )
+            .replace(/\s+/g, " ")
+            .trim(),
+        )
+        .filter((name) => name && !/^All Subjects$/i.test(name));
+    if (!read().length) {
+      const opener = [
+        ...box.querySelectorAll('button,[role="button"],span,div,h2,h3'),
+      ].find(
+        (el) =>
+          this.visible(el) &&
+          !el.querySelector(selector) &&
+          /^All Subjects$/i.test((el.innerText || "").trim()),
+      );
+      if (opener) this.click(opener);
+      await this.wait(() => read().length, stopped, "the subject list to open");
+    }
+    const names = [...new Set(read())];
+    if (names.length < 1 || names.length > 60)
+      throw new Error("The builder's subject list could not be read.");
+    return names;
+  },
+  // plan.subject: build from that subject only (and tag what is collected).
+  // plan.pool: "new" questions (default) or "answered" ones (re-tag pass).
+  async build(stopped, report, plan = {}) {
+    const pool = plan.pool === "answered" ? "answered" : "new";
+    const from = plan.subject ? " from " + plan.subject : "";
+    report(
+      "Smart Collect: configuring Build Your Own for " +
+        (pool === "new" ? "new" : "answered") +
+        " questions" +
+        from +
+        ".",
+    );
+    if (plan.subject) {
+      for (const name of plan.names)
+        await this.toggle(this.exact(name), name === plan.subject, stopped);
+    } else await this.toggle(/^All Subjects$/i, true, stopped);
     await this.toggle(/^Show answers as I go$/i, true, stopped);
     await this.toggle(/^Manual Submit/i, true, stopped);
-    await this.toggle(/^New Questions$/i, true, stopped);
-    for (const name of [
-      "Answered Questions",
-      "Flagged Questions",
-      "Incorrect Questions",
-    ])
-      await this.toggle(new RegExp("^" + name + "$", "i"), false, stopped);
+    for (const [name, on] of this.filters(pool))
+      await this.toggle(new RegExp("^" + name + "$", "i"), on, stopped);
     // Vue replaces the slider when the pool changes. Read the current element
     // until the maximum settles instead of retaining a detached old slider.
     let lastMaximum = null,
@@ -158,8 +216,16 @@ globalThis.ExamSmartFlow = {
     );
     // Check the live controls again after the builder finishes updating. A
     // missing or changed filter must stop collection, never broaden the pool.
-    this.verifyNewOnly();
-    report("Smart Collect: starting " + maximum + " new questions.");
+    this.verifyFilters(pool);
+    if (plan.subject) this.verifySubject(plan);
+    report(
+      "Smart Collect: starting " +
+        maximum +
+        (pool === "new" ? " new" : " answered") +
+        " questions" +
+        from +
+        ".",
+    );
     this.click(start);
     await this.wait(
       () =>
@@ -170,20 +236,34 @@ globalThis.ExamSmartFlow = {
     );
     return { exhausted: false, maximum };
   },
-  verifyNewOnly() {
-    for (const [name, required] of [
-      ["New Questions", true],
-      ["Answered Questions", false],
+  filters(pool) {
+    return [
+      ["New Questions", pool === "new"],
+      ["Answered Questions", pool === "answered"],
       ["Flagged Questions", false],
       ["Incorrect Questions", false],
-    ]) {
+    ];
+  },
+  // Exactly the chosen subject must be selected, or the tags would be wrong.
+  verifySubject(plan) {
+    for (const name of plan.names) {
+      const control = this.find(
+        this.exact(name),
+        '[role="checkbox"],input[type="checkbox"]',
+      );
+      if (!control || this.checked(control) !== (name === plan.subject))
+        throw new Error("Subject selection could not be verified: " + name + ".");
+    }
+  },
+  verifyFilters(pool) {
+    for (const [name, required] of this.filters(pool)) {
       const control = this.find(
         new RegExp("^" + name + "$", "i"),
         '[role="checkbox"],input[type="checkbox"]',
       );
       if (!control || this.checked(control) !== required) {
         throw new Error(
-          "New-only quiz filters could not be verified: " + name + ".",
+          "Quiz filters could not be verified: " + name + ".",
         );
       }
     }
