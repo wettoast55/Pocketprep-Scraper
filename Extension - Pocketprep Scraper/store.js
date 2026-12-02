@@ -45,6 +45,66 @@ globalThis.ExamStore = {
       return { result: exams.length };
     });
   },
+  // Combine two validated banks for the same exam. Existing question numbers,
+  // and therefore saved progress, are kept. Incoming questions that are not
+  // already present are appended with new numbers after the current highest one.
+  // Returns { bank, added, duplicates }.
+  merge(existing, incoming) {
+    if (existing.id !== incoming.id)
+      throw new Error("Only banks for the same exam can be merged.");
+    const base = QuestionIdentity.deduplicate(existing);
+    const byKey = new Map(
+      base.questions.map((q) => [QuestionIdentity.key(q), q]),
+    );
+    let nextId = base.questions.reduce((max, q) => Math.max(max, q.id), 0) + 1;
+    const questions = [...base.questions];
+    const remap = {}; // incoming question number -> merged question number
+    let added = 0,
+      duplicates = 0;
+    for (const q of incoming.questions) {
+      const match = byKey.get(QuestionIdentity.key(q));
+      if (match) {
+        if (QuestionIdentity.solution(match) !== QuestionIdentity.solution(q))
+          throw new Error(
+            "Both files contain the same question with different answers. Review question " +
+              q.id +
+              " in the imported file.",
+          );
+        remap[q.id] = match.id;
+        duplicates++;
+        continue;
+      }
+      const copy = { ...q, id: nextId++ };
+      questions.push(copy);
+      byKey.set(QuestionIdentity.key(copy), copy);
+      remap[q.id] = copy.id;
+      added++;
+    }
+    // Keep source identifiers from both files so the collector recognizes
+    // questions captured in either session.
+    const serials = { ...base.serials };
+    for (const [serial, id] of Object.entries(incoming.serials || {}))
+      if (!(serial in serials) && remap[id]) serials[serial] = remap[id];
+    const pick = (a, b) => a || b || "";
+    return {
+      bank: {
+        ...base,
+        name: pick(base.name, incoming.name),
+        version: pick(base.version, incoming.version),
+        versionDate: pick(base.versionDate, incoming.versionDate),
+        expectedCount: Math.max(
+          base.expectedCount || 0,
+          incoming.expectedCount || 0,
+          questions.length,
+        ),
+        questions,
+        serials,
+        updatedAt: new Date().toISOString(),
+      },
+      added,
+      duplicates,
+    };
+  },
   // Reject unsupported question types and remote image URLs before persisting imports.
   validate(raw) {
     const fail = (m) => {

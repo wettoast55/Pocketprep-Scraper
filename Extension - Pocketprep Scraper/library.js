@@ -70,28 +70,48 @@ document.querySelector("#file").onchange = async (e) => {
   try {
     if (file.size > 100 * 1024 * 1024)
       throw new Error("Maximum import size is 100 MB.");
-    const exam = ExamStore.validate(JSON.parse(await file.text()));
+    let exam = ExamStore.validate(JSON.parse(await file.text()));
     const old = await ExamStore.get(exam.id);
-    if (
-      old &&
-      !confirm(
-        "Replace " +
+    let summary = "Imported " + exam.questions.length + " distinct questions. ";
+    if (old) {
+      // Merging is the default: it adds new questions and keeps progress.
+      // Cancel offers the old replace behaviour as a second, explicit choice.
+      if (
+        confirm(
           old.name +
-          "? Existing progress for this imported exam will be cleared. Export its progress first if needed.",
-      )
-    )
-      return;
+            " is already in your library (" +
+            old.questions.length +
+            " questions).\n\nOK = Merge: add any new questions from this file and keep your progress.\nCancel = choose whether to replace it instead.",
+        )
+      ) {
+        const merged = ExamStore.merge(old, exam);
+        exam = merged.bank;
+        summary =
+          "Merged: " +
+          merged.added +
+          " new questions added, " +
+          merged.duplicates +
+          " already in your library. Progress kept. ";
+      } else if (
+        confirm(
+          "Replace " +
+            old.name +
+            " with this file? Existing progress for this exam will be cleared. Export its progress first if needed.",
+        )
+      ) {
+        localStorage.removeItem("exam-progress:" + exam.id);
+      } else return;
+    }
     await ExamStore.put(exam);
-    if (old) localStorage.removeItem("exam-progress:" + exam.id);
     document.querySelector("#message").textContent =
-      "Imported " +
+      summary +
       exam.questions.length +
-      " distinct question numbers. " +
-      (exam.questions.length === exam.expectedCount
+      " / " +
+      exam.expectedCount +
+      " total. " +
+      (exam.questions.length >= exam.expectedCount
         ? "Expected total reached."
-        : "This bank is incomplete: " +
-          (exam.expectedCount - exam.questions.length) +
-          " questions remain.");
+        : exam.expectedCount - exam.questions.length + " questions remain.");
     await show();
   } catch (err) {
     document.querySelector("#message").textContent = err.message;
