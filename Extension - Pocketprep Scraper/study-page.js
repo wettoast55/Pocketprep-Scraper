@@ -66,8 +66,9 @@ globalThis.StudyPage = {
       q.id +
       '"' +
       (isOrder ? "" : ' data-answer="' + this.esc(q.answer.join(",")) + '"') +
-      "><h2>Question " +
+      '><h2>Question <span class="num">' +
       number +
+      "</span>" +
       (isOrder ? " <small>(put in order)</small>" : "") +
       '<span class="verdict"></span></h2>' +
       '<div class="stem">' +
@@ -164,6 +165,12 @@ globalThis.StudyPage = {
     "right=0;done=0;r.checked=false;show();scrollTo(0,0);});" +
     "r.addEventListener('change',function(){d.forEach(function(x){x.open=r.checked;});});" +
     "addEventListener('beforeprint',function(){d.forEach(function(x){x.open=true;});});" +
+    // Randomize: shuffle the question cards in place and renumber them.
+    "document.getElementById('shuffle').addEventListener('click',function(){" +
+    "var m=document.querySelector('main'),qs=Array.prototype.slice.call(m.querySelectorAll('.q'));" +
+    "for(var i=qs.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1)),t=qs[i];qs[i]=qs[j];qs[j]=t;}" +
+    "qs.forEach(function(q,n){m.appendChild(q);q.querySelector('.num').textContent=n+1;});" +
+    "scrollTo(0,0);});" +
     "show();})();",
   build(exam) {
     const title =
@@ -189,6 +196,7 @@ globalThis.StudyPage = {
       new Date().toLocaleDateString() +
       '</p><div class="bar"><span id="score"></span>' +
       '<label for="reveal">☑ Show all answers</label>' +
+      '<button type="button" id="shuffle">Randomize</button>' +
       '<button type="button" id="reset">Start over</button></div></header>' +
       "<main>" +
       questions.map((q, i) => this.question(q, i + 1)).join("") +
