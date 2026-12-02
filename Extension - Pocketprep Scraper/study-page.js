@@ -96,6 +96,11 @@ globalThis.StudyPage = {
     ".bar{margin-top:10px;display:flex;gap:10px 18px;flex-wrap:wrap;align-items:center}" +
     ".bar label,.bar button{cursor:pointer;user-select:none}" +
     ".bar button{background:#fff;color:#173a5e;border:0;border-radius:4px;padding:5px 12px;font:inherit}" +
+    ".modes{margin-top:12px;gap:8px}" +
+    ".bar button.mode{background:transparent;color:#fff;border:1.5px solid rgba(255,255,255,.55);font-weight:600}" +
+    ".bar button.mode.active{background:#fff;color:#173a5e;border-color:#fff}" +
+    "#modeinfo{max-width:868px;margin:18px auto 0;padding:12px 16px;background:#e6f1f7;border-left:4px solid #205985;border-radius:4px}" +
+    "#modeinfo button{margin-left:8px;background:#fff;border:1px solid #9fb3c6;border-radius:4px;padding:2px 10px;font:inherit;cursor:pointer}" +
     "#score{font-weight:700;background:rgba(255,255,255,.14);padding:4px 10px;border-radius:4px}" +
     "main{max-width:900px;margin:24px auto;padding:0 16px}" +
     ".q{background:#fff;border:1px solid #ced7e0;border-top:4px solid #25659a;border-radius:8px;padding:20px 24px;margin:0 0 18px;break-inside:avoid;scroll-margin-top:130px}" +
@@ -125,14 +130,42 @@ globalThis.StudyPage = {
     ".explanation p{margin:8px 0 0}" +
     "#reveal{position:absolute;opacity:0}" +
     "#reveal:checked~main .choice.correct{background:#e3f2e3;border-color:#2e7d32}" +
-    "@media print{header{position:static}.bar{display:none}details>summary{display:none}.choice.correct{background:#e3f2e3;border-color:#2e7d32}.q{border-color:#999}}",
+    "@media print{header{position:static}.bar,#modeinfo{display:none}details>summary{display:none}.choice.correct{background:#e3f2e3;border-color:#2e7d32}.q{border-color:#999}}",
   // Plain ES5 so the page runs in any browser, including older ones.
+  // Modes: all questions, Quick 10 (10 random), and Missed (wrong Quick 10
+  // answers, kept in this browser's storage between visits).
   script:
     "(function(){" +
-    "var right=0,done=0;" +
-    "var score=document.getElementById('score');" +
-    "var r=document.getElementById('reveal'),d=document.querySelectorAll('details');" +
-    "function show(){score.textContent='Score: '+right+' / '+done+' answered'+(done?' ('+Math.round(100*right/done)+'%)':'');}" +
+    "var KEY='study-missed:'+document.body.getAttribute('data-exam');" +
+    "var right=0,done=0,mode='all',current=[];" +
+    "var main=document.querySelector('main'),info=document.getElementById('modeinfo');" +
+    "var score=document.getElementById('score'),r=document.getElementById('reveal'),d=document.querySelectorAll('details');" +
+    "var all=Array.prototype.slice.call(document.querySelectorAll('.q'));" +
+    "var gradable=all.filter(function(q){return q.hasAttribute('data-answer');});" +
+    "var missed=[];try{missed=JSON.parse(localStorage.getItem(KEY))||[];}catch(e){}" +
+    "function save(){try{localStorage.setItem(KEY,JSON.stringify(missed));}catch(e){}}" +
+    "function shuffled(list){var a=list.slice();for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1)),t=a[i];a[i]=a[j];a[j]=t;}return a;}" +
+    "function visible(){return Array.prototype.filter.call(main.querySelectorAll('.q'),function(q){return q.style.display!=='none';});}" +
+    "function number(){var n=0;visible().forEach(function(q){q.querySelector('.num').textContent=++n;});}" +
+    "function missBtn(){document.getElementById('m-missed').textContent='Missed questions ('+missed.length+')';}" +
+    "function describe(){" +
+    "if(mode==='all'){info.hidden=true;return;}info.hidden=false;" +
+    "var n=visible().filter(function(q){return q.hasAttribute('data-answer');}).length,fin=n&&done===n;" +
+    "if(mode==='quick')info.innerHTML='<b>Quick 10</b> · '+(fin?'Finished: '+right+' / '+n+' correct. Click <b>Quick 10</b> for a new set.':'10 random questions. Wrong answers go to <b>Missed questions</b>.');" +
+    "else if(!missed.length&&!n)info.innerHTML='<b>Missed questions</b> · Nothing here yet. Take a <b>Quick 10</b>; anything you get wrong shows up here.';" +
+    "else info.innerHTML='<b>Missed questions</b> · '+(fin?'Finished: '+right+' / '+n+' correct. ':'')+'Answer one correctly and it leaves this list. '+missed.length+' left. <button type=\"button\" id=\"clear-missed\">Clear list</button>';}" +
+    "function show(){score.textContent='Score: '+right+' / '+done+' answered'+(done?' ('+Math.round(100*right/done)+'%)':'');describe();}" +
+    "function clearQ(q){" +
+    "q.classList.remove('done','right','wrong');var v=q.querySelector('.verdict');if(v)v.textContent='';" +
+    "if(q._reset)q._reset();q.querySelector('details').open=false;" +
+    "q.querySelectorAll('.choice').forEach(function(b){b.classList.remove('picked','is-right','is-wrong','is-missed');b.querySelector('.tag').textContent='';});}" +
+    "function setMode(m,list){" +
+    "mode=m;current=list;all.forEach(clearQ);right=0;done=0;r.checked=false;" +
+    "var keep={};list.forEach(function(q){keep[q.id]=1;});" +
+    "all.forEach(function(q){q.style.display=keep[q.id]?'':'none';});" +
+    "list.forEach(function(q){main.appendChild(q);});" +
+    "['all','quick','missed'].forEach(function(k){document.getElementById('m-'+k).classList.toggle('active',k===m);});" +
+    "number();show();scrollTo(0,0);}" +
     "function grade(q,picked){" +
     "var ans=q.getAttribute('data-answer').split(','),ok=picked.length===ans.length;" +
     "picked.forEach(function(k){if(ans.indexOf(k)<0)ok=false;});" +
@@ -145,8 +178,11 @@ globalThis.StudyPage = {
     "});" +
     "q.classList.add('done',ok?'right':'wrong');" +
     "q.querySelector('.verdict').textContent=ok?'✓ Correct':'✗ Incorrect';" +
+    "var at=missed.indexOf(q.id);" +
+    "if(mode==='quick'&&!ok&&at<0){missed.push(q.id);save();missBtn();}" +
+    "if(mode==='missed'&&ok&&at>=0){missed.splice(at,1);save();missBtn();}" +
     "done++;if(ok)right++;show();}" +
-    "document.querySelectorAll('.q[data-answer]').forEach(function(q){" +
+    "gradable.forEach(function(q){" +
     "var need=q.getAttribute('data-answer').split(',').length,picked=[];" +
     "q._reset=function(){picked=[];};" +
     "q.querySelectorAll('.choice').forEach(function(b){b.addEventListener('click',function(){" +
@@ -156,22 +192,20 @@ globalThis.StudyPage = {
     "picked.push(k);b.classList.add('picked');" +
     "if(picked.length>=need)grade(q,picked.slice());" +
     "});});});" +
+    "document.getElementById('m-all').addEventListener('click',function(){setMode('all',all);});" +
+    "document.getElementById('m-quick').addEventListener('click',function(){setMode('quick',shuffled(gradable).slice(0,10));});" +
+    "document.getElementById('m-missed').addEventListener('click',function(){" +
+    "setMode('missed',shuffled(gradable.filter(function(q){return missed.indexOf(q.id)>=0;})));});" +
+    "info.addEventListener('click',function(e){" +
+    "if(e.target.id!=='clear-missed'||!confirm('Clear your missed questions list?'))return;" +
+    "missed=[];save();missBtn();setMode('missed',[]);});" +
+    "document.getElementById('shuffle').addEventListener('click',function(){" +
+    "shuffled(visible()).forEach(function(q){main.appendChild(q);});number();scrollTo(0,0);});" +
     "document.getElementById('reset').addEventListener('click',function(){" +
-    "if(!confirm('Clear all your answers and start over?'))return;" +
-    "document.querySelectorAll('.q').forEach(function(q){" +
-    "q.classList.remove('done','right','wrong');var v=q.querySelector('.verdict');if(v)v.textContent='';" +
-    "if(q._reset)q._reset();q.querySelector('details').open=false;" +
-    "q.querySelectorAll('.choice').forEach(function(b){b.classList.remove('picked','is-right','is-wrong','is-missed');b.querySelector('.tag').textContent='';});});" +
-    "right=0;done=0;r.checked=false;show();scrollTo(0,0);});" +
+    "if(confirm('Clear your answers on these questions and start over?'))setMode(mode,current);});" +
     "r.addEventListener('change',function(){d.forEach(function(x){x.open=r.checked;});});" +
     "addEventListener('beforeprint',function(){d.forEach(function(x){x.open=true;});});" +
-    // Randomize: shuffle the question cards in place and renumber them.
-    "document.getElementById('shuffle').addEventListener('click',function(){" +
-    "var m=document.querySelector('main'),qs=Array.prototype.slice.call(m.querySelectorAll('.q'));" +
-    "for(var i=qs.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1)),t=qs[i];qs[i]=qs[j];qs[j]=t;}" +
-    "qs.forEach(function(q,n){m.appendChild(q);q.querySelector('.num').textContent=n+1;});" +
-    "scrollTo(0,0);});" +
-    "show();})();",
+    "missBtn();setMode('all',all);})();",
   build(exam) {
     const title =
       exam.name + (exam.version ? " · Version " + exam.version : "");
@@ -183,7 +217,9 @@ globalThis.StudyPage = {
       this.esc(title) +
       "</title><style>" +
       this.css +
-      "</style></head><body>" +
+      '</style></head><body data-exam="' +
+      this.esc(exam.id) +
+      '">' +
       '<input type="checkbox" id="reveal">' +
       "<header><h1>" +
       this.esc(title) +
@@ -194,10 +230,15 @@ globalThis.StudyPage = {
       (exam.versionDate ? " · " + this.esc(exam.versionDate) : "") +
       " · exported " +
       new Date().toLocaleDateString() +
-      '</p><div class="bar"><span id="score"></span>' +
+      '</p><div class="bar modes">' +
+      '<button type="button" id="m-all" class="mode active">All questions</button>' +
+      '<button type="button" id="m-quick" class="mode">Quick 10</button>' +
+      '<button type="button" id="m-missed" class="mode">Missed questions (0)</button></div>' +
+      '<div class="bar"><span id="score"></span>' +
       '<label for="reveal">☑ Show all answers</label>' +
       '<button type="button" id="shuffle">Randomize</button>' +
       '<button type="button" id="reset">Start over</button></div></header>' +
+      '<p id="modeinfo" hidden></p>' +
       "<main>" +
       questions.map((q, i) => this.question(q, i + 1)).join("") +
       "</main><script>" +
